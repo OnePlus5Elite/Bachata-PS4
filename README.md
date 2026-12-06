@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
   <img src="https://raw.githubusercontent.com/JICA98/Bachata-S4/250a96557a5b29ee80bd3b62b151811d19884420/assets/bachata-s4-logo.png" alt="Bachata S4 logo" width="176">
 </p>
 
-<h1 align="center">Bachata S4</h1>
+<h1 align="center">Bachata PS4</h1>
 <p align="center">
   <strong>Experimental PlayStation 4 emulation for ARM64 Android and iOS devices.</strong>
   <br>
