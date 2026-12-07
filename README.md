@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 -->
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/JICA98/Bachata-S4/250a96557a5b29ee80bd3b62b151811d19884420/assets/bachata-s4-logo.png" alt="Bachata S4 logo" width="176">
+  <img src="https://github.com/user-attachments/assets/7c3aa019-08fc-4739-bfd2-6eecd2fbc2f2" alt="Bachata S4 logo" width="176">
 </p>
 
 <h1 align="center">Bachata PS4</h1>
