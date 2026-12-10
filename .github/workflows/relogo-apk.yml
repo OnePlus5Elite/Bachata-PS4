@@ -1,0 +1,142 @@
+name: Relogo APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: 'Direct URL to the source APK'
+        required: false
+        default: 'https://github.com/JICA98/Bachata-S4/releases/download/v0.2.7/bachatas4-0.2.7-release.apk'
+      apk_name:
+        description: 'Output APK base name (without .apk)'
+        required: false
+        default: 'BachataPS4-0.2.7-relogo'
+
+permissions:
+  contents: read
+
+jobs:
+  relogo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget imagemagick
+          wget -q -O /usr/local/bin/apktool https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool
+          wget -q -O /usr/local/bin/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar
+          chmod +x /usr/local/bin/apktool /usr/local/bin/apktool.jar
+          echo "ANDROID_BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)" >> $GITHUB_ENV
+
+      - name: Download source APK
+        run: |
+          wget -q -L -O /tmp/source.apk "${{ inputs.apk_url }}"
+          ls -lh /tmp/source.apk
+
+      - name: Decode APK
+        run: |
+          apktool d -f -o /tmp/apkdec /tmp/source.apk
+
+      - name: Replace launcher icons
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, glob
+          src = 'branding/bachata-ps4-logo.png'
+          dec = '/tmp/apkdec'
+          legacy = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+          adaptive = {
+              'mipmap-mdpi': 108,
+              'mipmap-hdpi': 162,
+              'mipmap-xhdpi': 216,
+              'mipmap-xxhdpi': 324,
+              'mipmap-xxxhdpi': 432,
+          }
+          def run(cmd):
+              r = subprocess.run(cmd, capture_output=True, text=True)
+              if r.returncode != 0:
+                  print(r.stdout)
+                  print(r.stderr)
+                  raise SystemExit(r.returncode)
+
+          run(['convert', src, '-resize', '1024x1024!', '/tmp/logo_sq.png'])
+          # foreground: logo centered, sized to 66% of canvas for adaptive safe zone
+          run(['convert', '-size', '1024x1024', 'xc:none',
+               '(','/tmp/logo_sq.png','-resize','676x676',')',
+               '-gravity','center','-composite','PNG32:/tmp/fg.png'])
+          # background: solid dark
+          run(['convert', '-size', '1024x1024', 'xc:#0b1020', 'PNG32:/tmp/bg.png'])
+          # monochrome: white silhouette
+          run(['convert', '/tmp/logo_sq.png', '-resize','676x676',
+               '-alpha','extract','-threshold','0%','PNG32:/tmp/mask.png'])
+          run(['convert', '-size', '1024x1024', 'xc:none',
+               '(','/tmp/mask.png','-fill','white','-colorize','100',')',
+               '-gravity','center','-composite','PNG32:/tmp/mono.png'])
+
+          def make_legacy(size, out, round_icon=False):
+              logo_size = int(size * 0.78)
+              cmd = ['convert', '/tmp/bg.png',
+                     '(','/tmp/logo_sq.png','-resize',f'{logo_size}x{logo_size}',')',
+                     '-gravity','center','-composite',
+                     '-resize', f'{size}x{size}']
+              if round_icon:
+                  r = size // 2
+                  cmd += ['(' ,'+clone','-alpha','extract',
+                          '-draw', f'fill black polygon 0,0 0,{size} {size},0 fill white circle {r},{r} {r},0',
+                          ')','-alpha','off','-compose','CopyOpacity','-composite']
+              cmd += [f'PNG32:{out}']
+              run(cmd)
+
+          for folder, size in legacy.items():
+              for dname in [folder, folder + '-v4']:
+                  d = os.path.join(dec, 'res', dname)
+                  if not os.path.isdir(d):
+                      continue
+                  make_legacy(size, os.path.join(d,'ic_launcher.png'), round_icon=False)
+                  make_legacy(size, os.path.join(d,'ic_launcher_round.png'), round_icon=True)
+
+          for folder, size in adaptive.items():
+              for dname in [folder, folder + '-v4']:
+                  d = os.path.join(dec, 'res', dname)
+                  if not os.path.isdir(d):
+                      continue
+                  run(['convert', '/tmp/fg.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d,"ic_launcher_foreground.png")}'])
+                  run(['convert', '/tmp/bg.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d,"ic_launcher_background.png")}'])
+                  if os.path.exists(os.path.join(d,'ic_launcher_monochrome.png')):
+                      run(['convert', '/tmp/mono.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d,"ic_launcher_monochrome.png")}'])
+
+          # Also replace any mipmap-anydpi-v26 xml references remain untouched.
+          print('icons replaced')
+          PY
+
+      - name: Rebuild APK
+        run: |
+          apktool b /tmp/apkdec -o /tmp/rebuilt.apk
+          "$ANDROID_BUILD_TOOLS/zipalign" -p -f 4 /tmp/rebuilt.apk /tmp/aligned.apk
+
+      - name: Sign APK
+        run: |
+          keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          "$ANDROID_BUILD_TOOLS/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --out "/tmp/${{ inputs.apk_name }}.apk" /tmp/aligned.apk
+          "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose "/tmp/${{ inputs.apk_name }}.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.apk_name }}
+          path: /tmp/${{ inputs.apk_name }}.apk
+          if-no-files-found: error
