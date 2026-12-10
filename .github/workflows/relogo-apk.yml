@@ -80,6 +80,134 @@ jobs:
               print('app_name updated')
           print('package set to', NEW_PKG)
 
+          # Make Deep Space the default theme instead of Golden (swap first two theme entries)
+          for smali in glob.glob(os.path.join(dec, 'smali*/**/*.smali'), recursive=True):
+              try:
+                  t = open(smali, 'r', encoding='utf-8').read()
+              except Exception:
+                  continue
+              if 'const-string' not in t or '"Golden"' not in t or '"Deep Space"' not in t:
+                  continue
+              # swap names/colors so Deep Space becomes first/default and Golden second
+              if '0xffe8a33dL' in t and '0xff3e86ffL' in t:
+                  t2 = t
+                  t2 = t2.replace('"Golden"', '__THEME_A__', 1)
+                  t2 = t2.replace('"Deep Space"', '"Golden"', 1)
+                  t2 = t2.replace('__THEME_A__', '"Deep Space"', 1)
+                  t2 = t2.replace('0xffe8a33dL', '__C1__', 1)
+                  t2 = t2.replace('0xff3e86ffL', '0xffe8a33dL', 1)
+                  t2 = t2.replace('__C1__', '0xff3e86ffL', 1)
+                  t2 = t2.replace('0xfff2c483L', '__C2__', 1)
+                  t2 = t2.replace('0xff8fb6ffL', '0xfff2c483L', 1)
+                  t2 = t2.replace('__C2__', '0xff8fb6ffL', 1)
+                  if t2 != t:
+                      open(smali, 'w', encoding='utf-8').write(t2)
+                      print('swapped theme default in', smali)
+
+          # Default language: follow system locale when no saved preference
+          for smali in glob.glob(os.path.join(dec, 'smali*/**/*.smali'), recursive=True):
+              try:
+                  t = open(smali, 'r', encoding='utf-8').read()
+              except Exception:
+                  continue
+              if '"app_language"' not in t or 'Lle;->j:Lle;' not in t or '.method public static y(' not in t:
+                  continue
+              marker = "    :cond_5\n    :goto_0\n    return-object v0"
+              if marker not in t:
+                  m2 = re.search(r'(\s+:cond_5\s+:goto_0\s+(?:\.[^\n]*\n\s*)*return-object v0)', t)
+                  if not m2:
+                      print('WARNING: could not patch language default in', smali)
+                      continue
+                  marker = m2.group(1)
+              repl = r'''
+    :cond_5
+    :goto_0
+    invoke-static {}, Landroid/os/LocaleList;->getDefault()Landroid/os/LocaleList;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Landroid/os/LocaleList;->size()I
+
+    move-result v2
+
+    if-lez v2, :cond_fallback
+
+    const/4 v2, 0x0
+
+    invoke-virtual {p0, v2}, Landroid/os/LocaleList;->get(I)Ljava/util/Locale;
+
+    move-result-object p0
+
+    invoke-virtual {p0}, Ljava/util/Locale;->getLanguage()Ljava/lang/String;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_fallback
+
+    sget-object v2, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
+
+    invoke-virtual {p0, v2}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
+
+    move-result-object p0
+
+    sget-object v2, Lle;->n:Ljv0;
+
+    invoke-virtual {v2}, Ld0;->iterator()Ljava/util/Iterator;
+
+    move-result-object v2
+
+    :cond_sys
+    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v3
+
+    if-eqz v3, :cond_fallback
+
+    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v3
+
+    move-object v4, v3
+
+    check-cast v4, Lle;
+
+    iget-object v5, v4, Lle;->d:Ljava/lang/String;
+
+    invoke-virtual {v5, p0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v5
+
+    if-nez v5, :cond_sysmatch
+
+    invoke-virtual {v4}, Ljava/lang/Enum;->name()Ljava/lang/String;
+
+    move-result-object v4
+
+    const/4 v5, 0x1
+
+    invoke-static {v4, p0, v5}, Lzn3;->h0(Ljava/lang/String;Ljava/lang/String;Z)Z
+
+    move-result v4
+
+    if-eqz v4, :cond_sys
+
+    :cond_sysmatch
+    check-cast v3, Lle;
+
+    return-object v3
+
+    :cond_fallback
+    sget-object p0, Lle;->j:Lle;
+
+    return-object p0'''
+              t2 = t.replace(marker, repl, 1)
+              if t2 != t:
+                  open(smali, 'w', encoding='utf-8').write(t2)
+                  print('patched system language default in', smali)
+              else:
+                  print('WARNING: could not patch language default in', smali)
+
+
           legacy = {
               'mipmap-mdpi': 48,
               'mipmap-hdpi': 72,
