@@ -46,12 +46,40 @@ jobs:
         run: |
           apktool d -f -o /tmp/apkdec /tmp/source.apk
 
-      - name: Replace launcher icons
+      - name: Replace launcher icons and branding
         run: |
           python3 - <<'PY'
-          import os, subprocess, glob
+          import os, subprocess, glob, re
           src = 'branding/bachata-ps4-logo.png'
           dec = '/tmp/apkdec'
+          NEW_PKG = 'com.bachataps4.custom'
+          OLD_PKG = 'com.bachataps4'
+          NEW_NAME = 'BachataPS4'
+
+          # Update package name / authorities / permissions in AndroidManifest.xml
+          manifest = os.path.join(dec, 'AndroidManifest.xml')
+          m = open(manifest, 'r', encoding='utf-8').read()
+          m = m.replace(OLD_PKG, NEW_PKG)
+          open(manifest, 'w', encoding='utf-8').write(m)
+
+          # Update apktool.yml renameManifestPackage so apktool rebuild uses the new package
+          yml = os.path.join(dec, 'apktool.yml')
+          y = open(yml, 'r', encoding='utf-8').read()
+          if 'renameManifestPackage:' in y:
+              y = re.sub(r'renameManifestPackage:.*', f'renameManifestPackage: {NEW_PKG}', y)
+          else:
+              y = y + f'\nrenameManifestPackage: {NEW_PKG}\n'
+          open(yml, 'w', encoding='utf-8').write(y)
+
+          # Update app display name
+          strings = os.path.join(dec, 'res', 'values', 'strings.xml')
+          if os.path.exists(strings):
+              sxml = open(strings, 'r', encoding='utf-8').read()
+              sxml2 = re.sub(r'(<string name="app_name">)(.*?)(</string>)', r'\1' + NEW_NAME + r'\3', sxml)
+              open(strings, 'w', encoding='utf-8').write(sxml2)
+              print('app_name updated')
+          print('package set to', NEW_PKG)
+
           legacy = {
               'mipmap-mdpi': 48,
               'mipmap-hdpi': 72,
@@ -133,6 +161,10 @@ jobs:
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           "$ANDROID_BUILD_TOOLS/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --out "/tmp/${{ inputs.apk_name }}.apk" /tmp/aligned.apk
           "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose "/tmp/${{ inputs.apk_name }}.apk"
+
+      - name: Show package info
+        run: |
+          "$ANDROID_BUILD_TOOLS/aapt" dump badging "/tmp/${{ inputs.apk_name }}.apk" | head -5 || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
