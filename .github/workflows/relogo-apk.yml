@@ -50,19 +50,19 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, subprocess, glob, re
+
           src = 'branding/bachata-ps4-logo.png'
           dec = '/tmp/apkdec'
           NEW_PKG = 'com.bachataps4.custom'
           OLD_PKG = 'com.bachataps4'
           NEW_NAME = 'BachataPS4'
 
-          # Update package name / authorities / permissions in AndroidManifest.xml
+          # Package name / authorities / permissions
           manifest = os.path.join(dec, 'AndroidManifest.xml')
           m = open(manifest, 'r', encoding='utf-8').read()
           m = m.replace(OLD_PKG, NEW_PKG)
           open(manifest, 'w', encoding='utf-8').write(m)
 
-          # Update apktool.yml renameManifestPackage so apktool rebuild uses the new package
           yml = os.path.join(dec, 'apktool.yml')
           y = open(yml, 'r', encoding='utf-8').read()
           if 'renameManifestPackage:' in y:
@@ -71,7 +71,7 @@ jobs:
               y = y + f'\nrenameManifestPackage: {NEW_PKG}\n'
           open(yml, 'w', encoding='utf-8').write(y)
 
-          # Update app display name
+          # App display name
           strings = os.path.join(dec, 'res', 'values', 'strings.xml')
           if os.path.exists(strings):
               sxml = open(strings, 'r', encoding='utf-8').read()
@@ -80,15 +80,14 @@ jobs:
               print('app_name updated')
           print('package set to', NEW_PKG)
 
-          # Make Deep Space the default theme instead of Golden (swap first two theme entries)
+          # Default theme: Deep Space instead of Golden (swap first two entries)
           for smali in glob.glob(os.path.join(dec, 'smali*/**/*.smali'), recursive=True):
               try:
                   t = open(smali, 'r', encoding='utf-8').read()
               except Exception:
                   continue
-              if 'const-string' not in t or '"Golden"' not in t or '"Deep Space"' not in t:
+              if '"Golden"' not in t or '"Deep Space"' not in t:
                   continue
-              # swap names/colors so Deep Space becomes first/default and Golden second
               if '0xffe8a33dL' in t and '0xff3e86ffL' in t:
                   t2 = t
                   t2 = t2.replace('"Golden"', '__THEME_A__', 1)
@@ -114,92 +113,93 @@ jobs:
                   continue
               marker = "    :cond_5\n    :goto_0\n    return-object v0"
               if marker not in t:
-                  m2 = re.search(r'(\s+:cond_5\s+:goto_0\s+(?:\.[^\n]*\n\s*)*return-object v0)', t)
+                  m2 = re.search(r'(\n\s+:cond_5\s+:goto_0\s+(?:\.[^\n]*\n\s*)*return-object v0)', t)
                   if not m2:
                       print('WARNING: could not patch language default in', smali)
                       continue
                   marker = m2.group(1)
-              repl = r'''
-    :cond_5
-    :goto_0
-    invoke-static {}, Landroid/os/LocaleList;->getDefault()Landroid/os/LocaleList;
-
-    move-result-object p0
-
-    invoke-virtual {p0}, Landroid/os/LocaleList;->size()I
-
-    move-result v2
-
-    if-lez v2, :cond_fallback
-
-    const/4 v2, 0x0
-
-    invoke-virtual {p0, v2}, Landroid/os/LocaleList;->get(I)Ljava/util/Locale;
-
-    move-result-object p0
-
-    invoke-virtual {p0}, Ljava/util/Locale;->getLanguage()Ljava/lang/String;
-
-    move-result-object p0
-
-    if-eqz p0, :cond_fallback
-
-    sget-object v2, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
-
-    invoke-virtual {p0, v2}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
-
-    move-result-object p0
-
-    sget-object v2, Lle;->n:Ljv0;
-
-    invoke-virtual {v2}, Ld0;->iterator()Ljava/util/Iterator;
-
-    move-result-object v2
-
-    :cond_sys
-    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z
-
-    move-result v3
-
-    if-eqz v3, :cond_fallback
-
-    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;
-
-    move-result-object v3
-
-    move-object v4, v3
-
-    check-cast v4, Lle;
-
-    iget-object v5, v4, Lle;->d:Ljava/lang/String;
-
-    invoke-virtual {v5, p0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-
-    move-result v5
-
-    if-nez v5, :cond_sysmatch
-
-    invoke-virtual {v4}, Ljava/lang/Enum;->name()Ljava/lang/String;
-
-    move-result-object v4
-
-    const/4 v5, 0x1
-
-    invoke-static {v4, p0, v5}, Lzn3;->h0(Ljava/lang/String;Ljava/lang/String;Z)Z
-
-    move-result v4
-
-    if-eqz v4, :cond_sys
-
-    :cond_sysmatch
-    check-cast v3, Lle;
-
-    return-object v3
-
-    :cond_fallback
-    sget-object p0, Lle;->j:Lle;
-
-    return-object p0'''
+              repl = (
+                  "\n    :cond_5\n"
+                  "    :goto_0\n"
+                  "    invoke-static {}, Landroid/os/LocaleList;->getDefault()Landroid/os/LocaleList;\n"
+                  "\n"
+                  "    move-result-object p0\n"
+                  "\n"
+                  "    invoke-virtual {p0}, Landroid/os/LocaleList;->size()I\n"
+                  "\n"
+                  "    move-result v2\n"
+                  "\n"
+                  "    if-lez v2, :cond_fallback\n"
+                  "\n"
+                  "    const/4 v2, 0x0\n"
+                  "\n"
+                  "    invoke-virtual {p0, v2}, Landroid/os/LocaleList;->get(I)Ljava/util/Locale;\n"
+                  "\n"
+                  "    move-result-object p0\n"
+                  "\n"
+                  "    invoke-virtual {p0}, Ljava/util/Locale;->getLanguage()Ljava/lang/String;\n"
+                  "\n"
+                  "    move-result-object p0\n"
+                  "\n"
+                  "    if-eqz p0, :cond_fallback\n"
+                  "\n"
+                  "    sget-object v2, Ljava/util/Locale;->ROOT:Ljava/util/Locale;\n"
+                  "\n"
+                  "    invoke-virtual {p0, v2}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;\n"
+                  "\n"
+                  "    move-result-object p0\n"
+                  "\n"
+                  "    sget-object v2, Lle;->n:Ljv0;\n"
+                  "\n"
+                  "    invoke-virtual {v2}, Ld0;->iterator()Ljava/util/Iterator;\n"
+                  "\n"
+                  "    move-result-object v2\n"
+                  "\n"
+                  "    :cond_sys\n"
+                  "    invoke-interface {v2}, Ljava/util/Iterator;->hasNext()Z\n"
+                  "\n"
+                  "    move-result v3\n"
+                  "\n"
+                  "    if-eqz v3, :cond_fallback\n"
+                  "\n"
+                  "    invoke-interface {v2}, Ljava/util/Iterator;->next()Ljava/lang/Object;\n"
+                  "\n"
+                  "    move-result-object v3\n"
+                  "\n"
+                  "    move-object v4, v3\n"
+                  "\n"
+                  "    check-cast v4, Lle;\n"
+                  "\n"
+                  "    iget-object v5, v4, Lle;->d:Ljava/lang/String;\n"
+                  "\n"
+                  "    invoke-virtual {v5, p0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z\n"
+                  "\n"
+                  "    move-result v5\n"
+                  "\n"
+                  "    if-nez v5, :cond_sysmatch\n"
+                  "\n"
+                  "    invoke-virtual {v4}, Ljava/lang/Enum;->name()Ljava/lang/String;\n"
+                  "\n"
+                  "    move-result-object v4\n"
+                  "\n"
+                  "    const/4 v5, 0x1\n"
+                  "\n"
+                  "    invoke-static {v4, p0, v5}, Lzn3;->h0(Ljava/lang/String;Ljava/lang/String;Z)Z\n"
+                  "\n"
+                  "    move-result v4\n"
+                  "\n"
+                  "    if-eqz v4, :cond_sys\n"
+                  "\n"
+                  "    :cond_sysmatch\n"
+                  "    check-cast v3, Lle;\n"
+                  "\n"
+                  "    return-object v3\n"
+                  "\n"
+                  "    :cond_fallback\n"
+                  "    sget-object p0, Lle;->j:Lle;\n"
+                  "\n"
+                  "    return-object p0"
+              )
               t2 = t.replace(marker, repl, 1)
               if t2 != t:
                   open(smali, 'w', encoding='utf-8').write(t2)
@@ -207,21 +207,10 @@ jobs:
               else:
                   print('WARNING: could not patch language default in', smali)
 
+          # Icons
+          legacy = {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}
+          adaptive = {'mipmap-mdpi':108,'mipmap-hdpi':162,'mipmap-xhdpi':216,'mipmap-xxhdpi':324,'mipmap-xxxhdpi':432}
 
-          legacy = {
-              'mipmap-mdpi': 48,
-              'mipmap-hdpi': 72,
-              'mipmap-xhdpi': 96,
-              'mipmap-xxhdpi': 144,
-              'mipmap-xxxhdpi': 192,
-          }
-          adaptive = {
-              'mipmap-mdpi': 108,
-              'mipmap-hdpi': 162,
-              'mipmap-xhdpi': 216,
-              'mipmap-xxhdpi': 324,
-              'mipmap-xxxhdpi': 432,
-          }
           def run(cmd):
               r = subprocess.run(cmd, capture_output=True, text=True)
               if r.returncode != 0:
@@ -230,30 +219,17 @@ jobs:
                   raise SystemExit(r.returncode)
 
           run(['convert', src, '-resize', '1024x1024!', '/tmp/logo_sq.png'])
-          # foreground: logo centered, sized to 66% of canvas for adaptive safe zone
-          run(['convert', '-size', '1024x1024', 'xc:none',
-               '(','/tmp/logo_sq.png','-resize','676x676',')',
-               '-gravity','center','-composite','PNG32:/tmp/fg.png'])
-          # background: solid dark
+          run(['convert', '-size', '1024x1024', 'xc:none', '(', '/tmp/logo_sq.png', '-resize', '676x676', ')', '-gravity', 'center', '-composite', 'PNG32:/tmp/fg.png'])
           run(['convert', '-size', '1024x1024', 'xc:#0b1020', 'PNG32:/tmp/bg.png'])
-          # monochrome: white silhouette
-          run(['convert', '/tmp/logo_sq.png', '-resize','676x676',
-               '-alpha','extract','-threshold','0%','PNG32:/tmp/mask.png'])
-          run(['convert', '-size', '1024x1024', 'xc:none',
-               '(','/tmp/mask.png','-fill','white','-colorize','100',')',
-               '-gravity','center','-composite','PNG32:/tmp/mono.png'])
+          run(['convert', '/tmp/logo_sq.png', '-resize', '676x676', '-alpha', 'extract', '-threshold', '0%', 'PNG32:/tmp/mask.png'])
+          run(['convert', '-size', '1024x1024', 'xc:none', '(', '/tmp/mask.png', '-fill', 'white', '-colorize', '100', ')', '-gravity', 'center', '-composite', 'PNG32:/tmp/mono.png'])
 
           def make_legacy(size, out, round_icon=False):
               logo_size = int(size * 0.78)
-              cmd = ['convert', '/tmp/bg.png',
-                     '(','/tmp/logo_sq.png','-resize',f'{logo_size}x{logo_size}',')',
-                     '-gravity','center','-composite',
-                     '-resize', f'{size}x{size}']
+              cmd = ['convert', '/tmp/bg.png', '(', '/tmp/logo_sq.png', '-resize', f'{logo_size}x{logo_size}', ')', '-gravity', 'center', '-composite', '-resize', f'{size}x{size}']
               if round_icon:
-                  r = size // 2
-                  cmd += ['(' ,'+clone','-alpha','extract',
-                          '-draw', f'fill black polygon 0,0 0,{size} {size},0 fill white circle {r},{r} {r},0',
-                          ')','-alpha','off','-compose','CopyOpacity','-composite']
+                  rad = size // 2
+                  cmd += ['(', '+clone', '-alpha', 'extract', '-draw', f'fill black polygon 0,0 0,{size} {size},0 fill white circle {rad},{rad} {rad},0', ')', '-alpha', 'off', '-compose', 'CopyOpacity', '-composite']
               cmd += [f'PNG32:{out}']
               run(cmd)
 
@@ -262,20 +238,18 @@ jobs:
                   d = os.path.join(dec, 'res', dname)
                   if not os.path.isdir(d):
                       continue
-                  make_legacy(size, os.path.join(d,'ic_launcher.png'), round_icon=False)
-                  make_legacy(size, os.path.join(d,'ic_launcher_round.png'), round_icon=True)
+                  make_legacy(size, os.path.join(d, 'ic_launcher.png'), round_icon=False)
+                  make_legacy(size, os.path.join(d, 'ic_launcher_round.png'), round_icon=True)
 
           for folder, size in adaptive.items():
               for dname in [folder, folder + '-v4']:
                   d = os.path.join(dec, 'res', dname)
                   if not os.path.isdir(d):
                       continue
-                  run(['convert', '/tmp/fg.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d,"ic_launcher_foreground.png")}'])
-                  run(['convert', '/tmp/bg.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d,"ic_launcher_background.png")}'])
-                  if os.path.exists(os.path.join(d,'ic_launcher_monochrome.png')):
-                      run(['convert', '/tmp/mono.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d,"ic_launcher_monochrome.png")}'])
-
-          # Also replace any mipmap-anydpi-v26 xml references remain untouched.
+                  run(['convert', '/tmp/fg.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d, "ic_launcher_foreground.png")}'])
+                  run(['convert', '/tmp/bg.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d, "ic_launcher_background.png")}'])
+                  if os.path.exists(os.path.join(d, 'ic_launcher_monochrome.png')):
+                      run(['convert', '/tmp/mono.png', '-resize', f'{size}x{size}', f'PNG32:{os.path.join(d, "ic_launcher_monochrome.png")}'])
           print('icons replaced')
           PY
 
