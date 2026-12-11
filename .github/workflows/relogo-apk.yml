@@ -138,7 +138,7 @@ jobs:
                   "\n"
                   "    move-result v3\n"
                   "\n"
-                  "    if-nez v3, :cond_fallback\n"
+                  "    if-eqz v3, :cond_fallback\n"
                   "\n"
                   "    goto/16 :cond_0\n"
                   "\n"
